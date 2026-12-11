@@ -5,7 +5,7 @@
 // dossier.json into the output directory. Deterministic: same snapshot
 // in, same bytes out.
 
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-board.ts';
@@ -14,8 +14,12 @@ import { buildRadar, type Snapshot } from './lib/model.ts';
 const here = dirname(fileURLToPath(import.meta.url));
 
 function argValue(flag: string): string | null {
-  const i = process.argv.indexOf(flag);
-  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : null;
+  const args = process.argv.slice(2);
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === flag) return i + 1 < args.length ? args[i + 1] : null;
+    if (args[i].startsWith(flag + '=')) return args[i].slice(flag.length + 1);
+  }
+  return null;
 }
 
 const inputPath = argValue('--input') ?? '/input/snapshot.json';
@@ -24,7 +28,14 @@ const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const snapshot = JSON.parse(readFileSync(inputPath, 'utf8')) as Snapshot;
 const { rows, meta } = buildRadar(snapshot);
 
+if (!existsSync(join(here, 'screenshots'))) {
+  throw new Error('screenshots/ is missing: the hand-in needs its dashboard screenshots');
+}
 mkdirSync(outputDir, { recursive: true });
+// A reused output directory must not keep stale files from an older run.
+for (const name of ['board.json', 'data.js', 'dossier.json', 'dashboard', 'screenshots']) {
+  rmSync(join(outputDir, name), { recursive: true, force: true });
+}
 
 const board = {
   rows: rows.map((r) => ({
@@ -54,7 +65,7 @@ const dossier = buildDossier(outputDir, {
 writeFileSync(join(outputDir, 'dossier.json'), dossier);
 
 console.log(
-  `radar-3 fitted: ${rows.length} candidates, watchlist ` +
+  `radar-v2 fitted: ${rows.length} candidates, watchlist ` +
     `${meta.watchlistCovered}/${meta.watchlistTotal}, ` +
     `beta ${JSON.stringify(meta.beta)}`,
 );

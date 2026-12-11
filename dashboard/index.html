@@ -16,23 +16,25 @@
     </div>
   </div>
   <div class="badges">
-    <span class="badge model">MODEL radar-3 (fitted)</span>
-    <span class="badge">Snapshot <span id="asof">2026-11-14</span></span>
+    <span class="badge model">MODEL radar-v2 (fitted)</span>
+    <span class="badge">Snapshot <span id="asof">…</span></span>
     <span class="badge">DefiLlama sealed snapshot</span>
     <a class="badge" href="#method">Method, fitted in the open</a>
   </div>
 </header>
 
+<p class="data-error" id="data-error" role="alert" hidden></p>
+
 <section class="stats" id="stats" aria-label="Model summary"></section>
 
 <section class="read-strip" aria-label="How to read this board">
   <div><strong>Implied value</strong><span>What a token might be worth at launch if the protocol's record stayed as it is, fitted from tokenized peers.</span></div>
-  <div><strong>Interval x/&divide;3.3</strong><span>The honest error band. Held-out testing shows launch value is only weakly predictable, so read the range, not the point.</span></div>
+  <div><strong>Interval x/&divide;<span id="interval-factor">…</span></strong><span>The honest error band, from held-out testing of the blend itself. Launch value is only weakly predictable, so read the range, not the point.</span></div>
   <div><strong>Launch odds</strong><span>Share of comparable protocols that already have a token. High odds on a pre-token protocol means overdue, not unlikely.</span></div>
 </section>
 
 <section class="controls" aria-label="Board controls">
-  <label class="search">Search <input id="q" type="search" placeholder="Protocol name ( / )" autocomplete="off"></label>
+  <label class="search">Search <input id="q" type="search" placeholder="Name, category or chain ( / )" autocomplete="off"></label>
   <label>Category <select id="fcat"></select></label>
   <label>Chain <select id="fchain"></select></label>
   <label>Verdict <select id="fverdict">
@@ -42,36 +44,41 @@
     <option value="implied">Implied value</option>
     <option value="odds">Launch odds</option>
     <option value="tvl">TVL</option>
+    <option value="multiple">Multiple</option>
+    <option value="rank">Rank</option>
   </select></label>
-  <button id="overdue" type="button">Most overdue</button>
+  <button id="overdue" type="button" aria-pressed="false">Most overdue</button>
   <span class="count" id="count"></span>
 </section>
 
 <main class="board-wrap">
   <table class="board" id="board">
     <thead><tr>
-      <th class="num">Rank</th><th>Protocol</th><th>Category</th>
-      <th class="num">TVL</th><th class="num">Implied value</th>
-      <th class="num">Multiple</th><th>Launch odds</th><th>Verdict</th>
+      <th class="num" data-sort="rank"><button type="button" class="th-sort" data-sort="rank">Rank</button></th><th>Protocol</th><th>Category</th>
+      <th class="num" data-sort="tvl"><button type="button" class="th-sort" data-sort="tvl">TVL</button></th>
+      <th class="num" data-sort="implied"><button type="button" class="th-sort" data-sort="implied">Implied value</button></th>
+      <th class="num" data-sort="multiple"><button type="button" class="th-sort" data-sort="multiple">Multiple</button></th>
+      <th data-sort="odds"><button type="button" class="th-sort" data-sort="odds">Launch odds</button></th><th>Verdict</th>
     </tr></thead>
     <tbody id="rows"></tbody>
   </table>
   <p class="empty" id="empty" hidden>No protocols match those filters.</p>
 </main>
 
-<aside class="drawer" id="drawer" aria-label="Protocol detail" hidden>
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
   <button class="close" id="drawer-close" type="button" aria-label="Close detail">&times;</button>
   <div id="drawer-body"></div>
 </aside>
 <div class="scrim" id="scrim" hidden></div>
 
 <section class="method" id="method" aria-label="Method">
+  <button class="back-board" id="back-board" type="button">&larr; Back to board</button>
   <h2>Method, fitted in the open</h2>
   <div id="method-body"></div>
 </section>
 
 <footer>
-  <p>Built from a sealed DefiLlama snapshot dated 2026-11-14. Estimates, not financial advice.</p>
+  <p>Built from a sealed DefiLlama snapshot dated <span id="foot-asof">…</span>. Estimates, not financial advice.</p>
   <p class="foot-note">A protocol below records no token on DefiLlama; that is not proof it has none. Implied value is this radar's own claim.</p>
 </footer>
 
