@@ -12,6 +12,12 @@ import { buildDossier } from './vendor/makefun-board.ts';
 import { buildRadar, type Snapshot } from './lib/model.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const MIN_SCREENSHOTS = 3;
+const DOSSIER_CAPS = {
+  text_max_bytes: 65536,
+  screenshots: { max: 4, max_bytes: 524288 },
+  dashboard: { max_files: 400, max_bytes: 4194304 },
+};
 
 function argValue(flag: string): string | null {
   const args = process.argv.slice(2);
@@ -35,8 +41,10 @@ if (!existsSync(screenshotsDir)) {
 const screenshotCount = readdirSync(screenshotsDir, { withFileTypes: true }).filter(
   (entry) => entry.isFile() && !entry.name.startsWith('.') && /\.(png|jpe?g)$/i.test(entry.name),
 ).length;
-if (screenshotCount < 3) {
-  throw new Error(`screenshots/ holds ${screenshotCount} image(s); at least 3 are required`);
+if (screenshotCount < MIN_SCREENSHOTS) {
+  throw new Error(
+    `screenshots/ holds ${screenshotCount} image(s); at least ${MIN_SCREENSHOTS} are required`,
+  );
 }
 mkdirSync(outputDir, { recursive: true });
 // A reused output directory must not keep stale files from an older run.
@@ -64,11 +72,8 @@ writeFileSync(
 cpSync(join(here, 'dashboard'), join(outputDir, 'dashboard'), { recursive: true });
 cpSync(join(here, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true });
 
-const dossier = buildDossier(outputDir, {
-  text_max_bytes: 65536,
-  screenshots: { max: 4, max_bytes: 524288 },
-  dashboard: { max_files: 400, max_bytes: 4194304 },
-});
+// Dossier must be written last after board.json, data.js, dashboard/ and screenshots/.
+const dossier = buildDossier(outputDir, DOSSIER_CAPS);
 writeFileSync(join(outputDir, 'dossier.json'), dossier);
 
 console.log(

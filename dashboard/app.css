@@ -170,6 +170,7 @@ footer{padding:20px 32px 34px;border-top:1px solid var(--line);color:var(--dim);
   table.mini{font-size:12.5px}
 }
 button:focus-visible,a:focus-visible,tr:focus-visible,.focus-ring:focus-visible,.controls input:focus-visible,.controls select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.th-sort:focus-visible{border-radius:3px}
 @media (prefers-reduced-motion:reduce){
   .sweep{animation:none}
   html{scroll-behavior:auto}
@@ -179,6 +180,7 @@ button:focus-visible,a:focus-visible,tr:focus-visible,.focus-ring:focus-visible,
   .top,.read-strip,.method .eq,.honest{background:#fff;color:#111;border-color:#bbb}
   .controls,.drawer,.scrim,#overdue,.back-board,.scope{display:none!important}
   .stats,.stat,.read-strip div,.board th,.board td,table.mini th,table.mini td,footer,.method{border-color:#ccc}
+  .board thead{display:table-header-group}
   .board tbody tr.prime{background:#f4f7f5}
   .board tbody tr{break-inside:avoid}
   a,.tagline,.stat .v,.stat .v.amber,.stat .k,.read-strip strong,.read-strip span,.rank,.prime .rank,.cat,.chains,.interval,.mult,.odds-pct,.method h3,.method p,.honest p,.foot-note,footer{color:#111}

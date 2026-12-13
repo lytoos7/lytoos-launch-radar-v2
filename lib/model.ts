@@ -56,6 +56,12 @@ export interface Snapshot {
 }
 
 const YEAR_MS = 365.25 * 24 * 3600 * 1000;
+const MOMENTUM_MIN = -0.6;
+const MOMENTUM_MAX = 1.5;
+const MIN_CATEGORY_PEERS = 3;
+const SHRINKAGE_PRIOR_N = 4;
+const MULTIPLE_MIN = 0.01;
+const MULTIPLE_MAX = 3.0;
 // The snapshot file itself only carries protocols at or above $5M TVL;
 // that inclusion floor is the rankable/cohort floor. snapshot.floor_usd
 // is a different number: the house watchlist's floor ($50M here), used
@@ -87,7 +93,7 @@ export function ageYears(p: Protocol, refMs: number): number | null {
 
 function momentum(p: Protocol): number {
   const v = typeof p.change_7d === 'number' && Number.isFinite(p.change_7d) ? p.change_7d : 0;
-  return Math.min(1.5, Math.max(-0.6, v));
+  return Math.min(MOMENTUM_MAX, Math.max(MOMENTUM_MIN, v));
 }
 
 function median(xs: number[]): number {
@@ -172,12 +178,17 @@ function fitModel(peers: Protocol[], refMs: number): Fit {
 
   const offsets = new Map<string, number>();
   for (const [cat, rs] of residuals) {
-    if (rs.length >= 3) offsets.set(cat, median(rs) * (rs.length / (rs.length + 4)));
+    if (rs.length >= MIN_CATEGORY_PEERS) {
+      offsets.set(cat, median(rs) * (rs.length / (rs.length + SHRINKAGE_PRIOR_N)));
+    }
   }
   const globalRatio = median(peers.map((p) => (p.mcap_usd as number) / p.tvl_usd));
   const ratios = new Map<string, number>();
   for (const [cat, rs] of ratioLists) {
-    ratios.set(cat, (median(rs) * rs.length + globalRatio * 4) / (rs.length + 4));
+    ratios.set(
+      cat,
+      (median(rs) * rs.length + globalRatio * SHRINKAGE_PRIOR_N) / (rs.length + SHRINKAGE_PRIOR_N),
+    );
   }
   return { beta, medianAge, refMs, offsets, ratios, globalRatio };
 }
@@ -190,7 +201,7 @@ function regLog(fit: Fit, p: Protocol): number {
 function blendMultiple(fit: Fit, p: Protocol): number {
   const ratio = fit.ratios.get(p.category ?? 'Other') ?? fit.globalRatio;
   const logMult = 0.5 * Math.log10(ratio) + 0.5 * (regLog(fit, p) - Math.log10(p.tvl_usd));
-  return Math.min(3.0, Math.max(0.01, Math.pow(10, logMult)));
+  return Math.min(MULTIPLE_MAX, Math.max(MULTIPLE_MIN, Math.pow(10, logMult)));
 }
 
 // ---- launch odds -------------------------------------------------------

@@ -59,7 +59,9 @@ MAKEFUN_OUTPUT_DIR=out-test node main.ts --input /path/to/snapshot.json
 ```
 
 That writes `board.json`, `data.js`, `dashboard/`, `screenshots/` and
-`dossier.json` into the output directory. Serve the output directory with
+`dossier.json` (written last) into the output directory, byte-for-byte
+deterministically across repeated runs (exiting non-zero if `screenshots/`
+holds fewer than 3 PNG/JPEG images). Serve the output directory with
 any static file server and open `dashboard/index.html`; the page loads
 `../data.js`, so `data.js` must stay beside the `dashboard/` folder (the
 layout the competition starter uses, and the one that keeps generated

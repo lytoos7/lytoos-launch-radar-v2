@@ -244,6 +244,8 @@ function closeDrawer() {
 }
 $('drawer-close').addEventListener('click', closeDrawer);
 $('scrim').addEventListener('click', closeDrawer);
+// Global keyboard shortcuts: Escape closes the drawer, Tab traps focus inside
+// an open drawer, and "/" jumps directly to the protocol search input.
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeDrawer();
   if (e.key === 'Tab' && !$('drawer').hidden) {
@@ -261,10 +263,12 @@ document.addEventListener('keydown', (e) => {
     !e.ctrlKey && !e.metaKey && !e.altKey &&
     tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA'
   ) {
+    const searchInput = $('q');
+    if (!searchInput) return;
     e.preventDefault();
     closeDrawer();
-    $('q').focus();
-    $('q').select();
+    searchInput.focus();
+    searchInput.select();
   }
 });
 

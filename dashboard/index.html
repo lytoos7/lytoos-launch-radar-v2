@@ -51,14 +51,14 @@
   <span class="count" id="count" aria-live="polite"></span>
 </section>
 
-<main class="board-wrap">
+<main class="board-wrap" aria-label="Protocol board">
   <table class="board" id="board" aria-label="Pre-token protocols ranked by implied launch value">
     <thead><tr>
-      <th class="num" data-sort="rank"><button type="button" class="th-sort" data-sort="rank">Rank</button></th><th>Protocol</th><th>Category</th>
-      <th class="num" data-sort="tvl"><button type="button" class="th-sort" data-sort="tvl">TVL</button></th>
-      <th class="num" data-sort="implied"><button type="button" class="th-sort" data-sort="implied">Implied value</button></th>
-      <th class="num" data-sort="multiple"><button type="button" class="th-sort" data-sort="multiple">Multiple</button></th>
-      <th data-sort="odds"><button type="button" class="th-sort" data-sort="odds">Launch odds</button></th><th>Verdict</th>
+      <th class="num" data-sort="rank"><button type="button" class="th-sort focus-ring" data-sort="rank" aria-label="Sort by rank">Rank</button></th><th>Protocol</th><th>Category</th>
+      <th class="num" data-sort="tvl"><button type="button" class="th-sort focus-ring" data-sort="tvl" aria-label="Sort by TVL">TVL</button></th>
+      <th class="num" data-sort="implied"><button type="button" class="th-sort focus-ring" data-sort="implied" aria-label="Sort by implied value">Implied value</button></th>
+      <th class="num" data-sort="multiple"><button type="button" class="th-sort focus-ring" data-sort="multiple" aria-label="Sort by implied multiple">Multiple</button></th>
+      <th data-sort="odds"><button type="button" class="th-sort focus-ring" data-sort="odds" aria-label="Sort by launch odds">Launch odds</button></th><th>Verdict</th>
     </tr></thead>
     <tbody id="rows"></tbody>
   </table>
