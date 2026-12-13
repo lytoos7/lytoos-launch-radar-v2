@@ -1,399 +1,634 @@
 (function () {
-'use strict';
-const $ = (id) => document.getElementById(id);
-const DATA = window.RADAR_DATA;
-if (!DATA || !Array.isArray(DATA.rows) || !DATA.meta) {
-  const banner = $('data-error');
-  banner.hidden = false;
-  banner.textContent =
-    'Radar data failed to load (data.js is missing or unreadable), so the board cannot render. ' +
-    'Serve the whole output folder, with data.js beside the dashboard folder, and reload.';
-  return;
-}
-const rows = DATA.rows;
-const meta = DATA.meta;
+  'use strict';
 
-const fmtUsd = (v) => {
-  if (!Number.isFinite(v)) return '—';
-  const abs = Math.abs(v);
-  if (abs >= 999.5e9) return '$' + (v / 1e12).toFixed(2) + 'T';
-  if (abs >= 999.5e6) return '$' + (v / 1e9).toFixed(2) + 'B';
-  if (abs >= 999.5e3) return '$' + (v / 1e6).toFixed(abs >= 1e8 ? 0 : 1) + 'M';
-  if (abs >= 1e3) return '$' + (v / 1e3).toFixed(0) + 'K';
-  return '$' + Math.round(v);
-};
-const fmtMoney = (v) => '$' + v.toFixed(2);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({
-  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-}[c]));
+  const data = window.RADAR_DATA;
+  if (!data || !data.meta || !Array.isArray(data.rows)) {
+    const tbody = document.getElementById('board-tbody');
+    if (tbody) {
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-row">RADAR_DATA not loaded. Run node main.ts to generate data.js.</td></tr>';
+    }
+    return;
+  }
 
-// ---- stat band ---------------------------------------------------------
-$('asof').textContent = meta.asOf;
-$('foot-asof').textContent = meta.asOf;
-$('interval-factor').textContent = meta.intervalFactor;
-const stats = [
-  [meta.scanned, 'Protocols scanned', ''],
-  [meta.peersFitted, 'Tokenized peers fitted', ''],
-  ['x/÷' + meta.validation.testMedianFactor, 'Held-out median error', 'amber'],
-  [meta.candidates, 'Pre-token candidates', ''],
-  [meta.watchlistCovered + '/' + meta.watchlistTotal, 'Watchlist covered', ''],
-  [fmtUsd(meta.totalImplied), 'Total implied value', ''],
-];
-$('stats').innerHTML = stats.map(([v, k, cls]) =>
-  `<div class="stat"><div class="v ${cls}">${v}</div><div class="k">${k}</div></div>`).join('');
+  const meta = data.meta;
+  const allRows = data.rows;
+  const PAGE_SIZE = 50;
 
-// ---- controls ----------------------------------------------------------
-const cats = [...new Set(rows.map((r) => r.category))].sort();
-const chains = [...new Set(rows.flatMap((r) => r.chains))].sort();
-$('fcat').innerHTML = '<option value="">All categories</option>' +
-  cats.map((c) => `<option>${esc(c)}</option>`).join('');
-$('fchain').innerHTML = '<option value="">All chains</option>' +
-  chains.map((c) => `<option>${esc(c)}</option>`).join('');
+  const state = {
+    search: '',
+    category: '',
+    chain: '',
+    verdict: '',
+    sort: 'implied',
+    overdueMode: false,
+    showAll: false,
+    page: 1,
+    selectedSlug: null,
+  };
 
-const SORT_KEYS = ['implied', 'odds', 'tvl', 'multiple', 'rank'];
-const state = { q: '', cat: '', chain: '', verdict: '', sort: 'implied', dir: -1 };
+  const els = {
+    modelBadge: document.getElementById('model-badge'),
+    snapshotDate: document.getElementById('snapshot-date'),
+    statScanned: document.getElementById('stat-scanned'),
+    statDeadSub: document.getElementById('stat-dead-sub'),
+    statPeers: document.getElementById('stat-peers'),
+    statError: document.getElementById('stat-error'),
+    statCandidates: document.getElementById('stat-candidates'),
+    statVerdictSub: document.getElementById('stat-verdict-sub'),
+    statWatchlist: document.getElementById('stat-watchlist'),
+    statTotalImplied: document.getElementById('stat-total-implied'),
+    statTotalTvl: document.getElementById('stat-total-tvl'),
+    searchInput: document.getElementById('search-input'),
+    categorySelect: document.getElementById('category-select'),
+    chainSelect: document.getElementById('chain-select'),
+    verdictSelect: document.getElementById('verdict-select'),
+    sortSelect: document.getElementById('sort-select'),
+    overdueBtn: document.getElementById('overdue-btn'),
+    resetBtn: document.getElementById('reset-btn'),
+    resultCount: document.getElementById('result-count'),
+    prevPageBtn: document.getElementById('prev-page-btn'),
+    nextPageBtn: document.getElementById('next-page-btn'),
+    pageIndicator: document.getElementById('page-indicator'),
+    showAllBtn: document.getElementById('show-all-btn'),
+    tbody: document.getElementById('board-tbody'),
+    drawerBackdrop: document.getElementById('drawer-backdrop'),
+    drawer: document.getElementById('detail-drawer'),
+    drawerBadges: document.getElementById('drawer-badges'),
+    drawerName: document.getElementById('drawer-name'),
+    drawerMeta: document.getElementById('drawer-meta'),
+    drawerBody: document.getElementById('drawer-body'),
+    drawerClose: document.getElementById('drawer-close'),
+  };
 
-function visible() {
-  const q = state.q.trim().toLowerCase();
-  const out = rows.filter((r) =>
-    (!q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q) ||
-      r.slug.toLowerCase().includes(q) ||
-      r.chains.some((c) => c.toLowerCase().includes(q))) &&
-    (!state.cat || r.category === state.cat) &&
-    (!state.chain || r.chains.includes(state.chain)) &&
-    (!state.verdict || r.verdict === state.verdict));
-  const key = state.sort;
-  out.sort((a, b) => state.dir * (a[key] - b[key]) || a.rank - b.rank);
-  return out;
-}
+  function esc(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
-function syncSortUi() {
-  $('sort').value = state.sort;
-  const overdueOn = state.sort === 'odds' && state.dir === -1;
-  $('overdue').setAttribute('aria-pressed', String(overdueOn));
-  $('overdue').classList.toggle('active', overdueOn);
-  for (const th of document.querySelectorAll('th[data-sort]')) {
-    if (th.dataset.sort === state.sort) {
-      th.setAttribute('aria-sort', state.dir === -1 ? 'descending' : 'ascending');
-    } else {
-      th.removeAttribute('aria-sort');
+  function fmtUsd(v) {
+    if (!Number.isFinite(v)) return '--';
+    const sign = v < 0 ? '-' : '';
+    const abs = Math.abs(v);
+    if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+    if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
+    if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`;
+    return `${sign}$${Math.round(abs)}`;
+  }
+
+  function fmtPct(v, decimals) {
+    const d = decimals === undefined ? 1 : decimals;
+    return `${(v * 100).toFixed(d)}%`;
+  }
+
+  function fmtSigned(v, decimals) {
+    const d = decimals === undefined ? 3 : decimals;
+    return `${v >= 0 ? '+' : ''}${v.toFixed(d)}`;
+  }
+
+  function oddsClass(odds) {
+    if (odds >= 0.55) return 'odds-high';
+    if (odds >= 0.35) return 'odds-mid';
+    return 'odds-low';
+  }
+
+  function renderHeaderAndStats() {
+    els.modelBadge.textContent = `MODEL ${meta.modelName}`;
+    els.snapshotDate.textContent = meta.asOf;
+    els.statScanned.textContent = String(meta.counts.scanned);
+    els.statDeadSub.textContent = `${meta.counts.deadTokens} dead tokens excluded`;
+    els.statPeers.textContent = String(meta.counts.peers);
+    els.statError.textContent = `x/\u00f7${meta.intervalFactor.toFixed(2)}`;
+    els.statCandidates.textContent = String(meta.counts.candidates);
+    const vc = meta.counts.verdicts;
+    els.statVerdictSub.textContent = `${vc.PURSUE} pursue \u00b7 ${vc.SELECTIVE} selective \u00b7 ${vc.WATCH} watch`;
+    els.statWatchlist.textContent = `${meta.counts.watchlistCovered}/${meta.counts.watchlistTotal}`;
+    els.statTotalImplied.textContent = fmtUsd(meta.totals.impliedUsd);
+    els.statTotalTvl.textContent = `On ${fmtUsd(meta.totals.tvlUsd)} aggregate TVL`;
+    const guideIntervalKey = document.getElementById('guide-interval-key');
+    if (guideIntervalKey) {
+      guideIntervalKey.textContent = `Interval (x/\u00f7${meta.intervalFactor.toFixed(2)})`;
     }
   }
-}
 
-function renderBoard() {
-  const list = visible();
-  $('count').textContent = list.length + ' of ' + rows.length + ' shown';
-  $('empty').hidden = list.length > 0;
-  $('rows').innerHTML = list.map((r) => `
-    <tr data-slug="${esc(r.slug)}" class="${r.prime ? 'prime' : ''}" tabindex="0">
-      <td class="num rank">${r.rank}</td>
-      <td><span class="pname">${esc(r.name)}</span>${r.prime ? '<span class="prime-tag">Prime candidate</span>' : ''}
-        <span class="chains">${esc(r.chains.slice(0, 3).join(' · '))}${r.chains.length > 3 ? ' +' + (r.chains.length - 3) : ''}</span></td>
-      <td class="cat">${esc(r.category)}</td>
-      <td class="num">${fmtUsd(r.tvl)}</td>
-      <td class="num"><span class="implied">${fmtUsd(r.implied)}</span>
-        <span class="interval">${fmtUsd(Math.round(r.implied / meta.intervalFactor))} – ${fmtUsd(Math.round(r.implied * meta.intervalFactor))}</span></td>
-      <td class="num mult">${r.multiple.toFixed(2)}x</td>
-      <td class="odds-cell"><div class="odds-bar"><div class="odds-fill" style="width:${Math.round(r.odds * 100)}%"></div></div>
-        <span class="odds-pct">${Math.round(r.odds * 100)}% launch odds</span></td>
-      <td><span class="chip ${r.verdict}">${r.verdict}</span></td>
+  function populateFilters() {
+    const catCounts = new Map();
+    const chainCounts = new Map();
+    for (const r of allRows) {
+      catCounts.set(r.category, (catCounts.get(r.category) || 0) + 1);
+      for (const ch of r.chains) {
+        chainCounts.set(ch, (chainCounts.get(ch) || 0) + 1);
+      }
+    }
+
+    const cats = [...catCounts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    for (const [cat, count] of cats) {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = `${cat} (${count})`;
+      els.categorySelect.appendChild(opt);
+    }
+
+    const chains = [...chainCounts.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    for (const [ch, count] of chains) {
+      const opt = document.createElement('option');
+      opt.value = ch;
+      opt.textContent = `${ch} (${count})`;
+      els.chainSelect.appendChild(opt);
+    }
+  }
+
+  function getFilteredRows() {
+    const q = state.search.trim().toLowerCase();
+    const out = allRows.filter((r) => {
+      if (state.category && r.category !== state.category) return false;
+      if (state.chain && !r.chains.includes(state.chain)) return false;
+      if (state.verdict && r.verdict !== state.verdict) return false;
+      if (q) {
+        const hay = `${r.name} ${r.slug} ${r.category} ${r.chains.join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    out.sort((a, b) => {
+      if (state.sort === 'odds') {
+        if (b.odds !== a.odds) return b.odds - a.odds;
+        return a.rank - b.rank;
+      }
+      if (state.sort === 'tvl') {
+        if (b.tvl !== a.tvl) return b.tvl - a.tvl;
+        return a.rank - b.rank;
+      }
+      return a.rank - b.rank;
+    });
+
+    return out;
+  }
+
+  function renderBoard() {
+    const filtered = getFilteredRows();
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+
+    const start = state.showAll ? 0 : (state.page - 1) * PAGE_SIZE;
+    const slice = state.showAll ? filtered : filtered.slice(start, start + PAGE_SIZE);
+
+    const endNum = total === 0 ? 0 : start + slice.length;
+    const startNum = total === 0 ? 0 : start + 1;
+    els.resultCount.textContent = `Showing ${startNum}-${endNum} of ${total} matching (${allRows.length} ranked)`;
+
+    els.pageIndicator.textContent = state.showAll ? `All ${total}` : `Page ${state.page} / ${totalPages}`;
+    els.prevPageBtn.disabled = state.showAll || state.page <= 1;
+    els.nextPageBtn.disabled = state.showAll || state.page >= totalPages;
+    els.showAllBtn.textContent = state.showAll ? 'Paginate (50)' : `Show all (${total})`;
+    els.overdueBtn.classList.toggle('active', state.overdueMode);
+    els.overdueBtn.textContent = state.overdueMode ? 'Most overdue \u2713' : 'Most overdue';
+    els.overdueBtn.setAttribute('aria-pressed', state.overdueMode ? 'true' : 'false');
+
+    if (slice.length === 0) {
+      els.tbody.innerHTML = '<tr><td colspan="8" class="empty-row">No protocols match the current filters.</td></tr>';
+      return;
+    }
+
+    const factorText = `x/\u00f7${meta.intervalFactor.toFixed(2)}`;
+    const html = slice.map((r) => {
+      const isPrime = r.rank <= 3;
+      const isSelected = r.slug === state.selectedSlug;
+      const rowClasses = [isPrime ? 'row-prime' : '', isSelected ? 'row-selected' : ''].filter(Boolean).join(' ');
+      const extraChains = r.chains.length > 1 ? ` +${r.chains.length - 1}` : '';
+      const deltaStr = r.change7d === null
+        ? '7d n/a'
+        : `<span class="${r.change7d >= 0 ? 'delta-pos' : 'delta-neg'}">${r.change7d >= 0 ? '+' : ''}${r.change7d.toFixed(1)}% 7d</span>`;
+      const oddsWidth = Math.round(r.odds * 100);
+
+      return `<tr data-slug="${esc(r.slug)}" class="${rowClasses}">
+        <td class="col-rank">
+          <div class="rank-cell">
+            <span class="rank-num mono">#${r.rank}</span>
+            ${isPrime ? '<span class="prime-tag">prime candidate</span>' : ''}
+          </div>
+        </td>
+        <td>
+          <div class="proto-name-row">
+            <span>${esc(r.name)}</span>
+            ${r.watchlist ? '<span class="wl-tag" title="Snapshot watchlist">WL</span>' : ''}
+          </div>
+          <div class="proto-sub">${esc(r.chains[0] || 'Multi')}${extraChains}${r.ageYears !== null ? ` \u00b7 ${r.ageYears.toFixed(1)}y` : ''}</div>
+        </td>
+        <td><span class="cat-pill">${esc(r.category)}</span></td>
+        <td class="col-num mono">
+          <span class="val-primary">${fmtUsd(r.tvl)}</span>
+          <span class="val-sub">${deltaStr}</span>
+        </td>
+        <td class="col-num mono">
+          <span class="val-implied">${fmtUsd(r.implied)}</span>
+          <span class="val-sub">(${factorText})</span>
+        </td>
+        <td class="col-num mono">${r.multiple.toFixed(2)}x</td>
+        <td class="col-odds">
+          <div class="odds-cell">
+            <div class="odds-track"><div class="odds-fill ${oddsClass(r.odds)}" style="width:${oddsWidth}%"></div></div>
+            <span class="odds-pct mono">${fmtPct(r.odds, 1)}</span>
+          </div>
+        </td>
+        <td class="col-verdict"><span class="verdict-chip verdict-${esc(r.verdict)}">${esc(r.verdict)}</span></td>
+      </tr>`;
+    }).join('');
+
+    els.tbody.innerHTML = html;
+  }
+
+  function splitStepCostTag(step) {
+    const match = step.match(/(\(~\$\d+,\s*~\d+\s*min\))$/);
+    if (!match) return { body: step, tag: '' };
+    return {
+      body: step.slice(0, match.index).trim(),
+      tag: match[1],
+    };
+  }
+
+  function openDrawer(slug) {
+    const row = allRows.find((r) => r.slug === slug);
+    if (!row) return;
+    state.selectedSlug = slug;
+    renderBoard();
+
+    const badges = [
+      `<span class="badge badge-model">RANK #${row.rank}</span>`,
+      `<span class="verdict-chip verdict-${esc(row.verdict)}">${esc(row.verdict)}</span>`,
+    ];
+    if (row.rank <= 3) badges.push('<span class="prime-tag">prime candidate</span>');
+    if (row.watchlist) badges.push('<span class="wl-tag">WATCHLIST</span>');
+    els.drawerBadges.innerHTML = badges.join('');
+
+    els.drawerName.textContent = row.name;
+    const ageText = row.ageYears !== null ? `Listed ${row.listedAt} (${row.ageYears.toFixed(2)}y, band ${row.ageBand})` : 'Listed date unknown';
+    els.drawerMeta.textContent = `${row.category} \u00b7 ${row.chains.join(', ')} \u00b7 ${ageText}`;
+
+    const lowBound = row.implied / meta.intervalFactor;
+    const highBound = row.implied * meta.intervalFactor;
+
+    const maxBar = Math.max(row.tvl, row.catPathValue, row.regPathValue, row.implied, 1);
+    const barPct = (v) => Math.max(4, Math.min(100, Math.round((Math.log10(Math.max(v, 1)) / Math.log10(maxBar)) * 100)));
+
+    const peersHtml = row.peers.length === 0
+      ? '<p class="panel-note">No tokenized peers in this category within the 128-peer fit set. Valuation leans on the global MCap/TVL median and OLS regression.</p>'
+      : `<table class="mini-table">
+          <thead>
+            <tr>
+              <th>Tokenized Peer</th>
+              <th class="col-num">TVL</th>
+              <th class="col-num">MCap</th>
+              <th class="col-num">MCap/TVL</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${row.peers.map((p) => `<tr>
+              <td>${esc(p.name)}</td>
+              <td class="col-num mono">${fmtUsd(p.tvl)}</td>
+              <td class="col-num mono">${fmtUsd(p.mcap)}</td>
+              <td class="col-num mono">${p.ratio.toFixed(2)}x</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>`;
+
+    const stepsHtml = row.farmSteps.map((step, i) => {
+      const parsed = splitStepCostTag(step);
+      return `<li class="step-item">
+        <input type="checkbox" id="step-chk-${i}">
+        <label for="step-chk-${i}">
+          <span>${esc(parsed.body)}</span>
+          ${parsed.tag ? `<span class="step-cost-tag">${esc(parsed.tag)}</span>` : ''}
+        </label>
+      </li>`;
+    }).join('');
+
+    els.drawerBody.innerHTML = `
+      <div class="drawer-kpi-grid">
+        <div class="kpi-box">
+          <span class="k-label">TVL</span>
+          <span class="k-val mono">${fmtUsd(row.tvl)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">Implied Value</span>
+          <span class="k-val mono" style="color:var(--green)">${fmtUsd(row.implied)}</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">Blend Multiple</span>
+          <span class="k-val mono">${row.multiple.toFixed(3)}x</span>
+        </div>
+        <div class="kpi-box">
+          <span class="k-label">Launch Odds</span>
+          <span class="k-val mono" style="color:var(--amber)">${fmtPct(row.odds, 1)}</span>
+        </div>
+      </div>
+
+      <section class="drawer-section">
+        <h3>Valuation Breakdown (Log-Scaled Comparison)</h3>
+        <div class="bar-row">
+          <div class="bar-label-line">
+            <span>Reported TVL Baseline</span>
+            <span class="mono">${fmtUsd(row.tvl)}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill bar-tvl" style="width:${barPct(row.tvl)}%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label-line">
+            <span>Category-Ratio Path (${row.catRatio.toFixed(3)}x shrunk)</span>
+            <span class="mono">${fmtUsd(row.catPathValue)}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill bar-cat" style="width:${barPct(row.catPathValue)}%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label-line">
+            <span>OLS Regression Path (offset ${fmtSigned(row.catOffset, 3)})</span>
+            <span class="mono">${fmtUsd(row.regPathValue)}</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill bar-reg" style="width:${barPct(row.regPathValue)}%"></div></div>
+        </div>
+        <div class="bar-row">
+          <div class="bar-label-line">
+            <strong>50/50 Blended Result (clamped 0.01x-3.0x)</strong>
+            <strong class="mono" style="color:var(--green)">${fmtUsd(row.implied)}</strong>
+          </div>
+          <div class="bar-track"><div class="bar-fill bar-blend" style="width:${barPct(row.implied)}%"></div></div>
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <h3>Uncertainty Interval (x/\u00f7${meta.intervalFactor.toFixed(2)} Held-Out Median Error)</h3>
+        <div class="interval-visual">
+          <div class="interval-track"><span class="interval-center"></span></div>
+          <div class="interval-labels mono">
+            <span>Low: ${fmtUsd(lowBound)}</span>
+            <strong style="color:var(--green)">Point: ${fmtUsd(row.implied)}</strong>
+            <span>High: ${fmtUsd(highBound)}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <h3>Closest Tokenized Peers in ${esc(row.category)} (by TVL)</h3>
+        ${peersHtml}
+      </section>
+
+      <section class="drawer-section">
+        <h3>Launch Odds Panel</h3>
+        <div class="odds-breakdown-grid">
+          <div class="odds-part">
+            <span class="k-label">Category Rate (55%)</span>
+            <span class="mono" style="font-weight:700">${fmtPct(row.catRate, 1)}</span>
+            <span class="val-sub">${row.catRateFallback ? `Fallback base (n=${row.catRateCount} < 10)` : `Cohort n=${row.catRateCount}`}</span>
+          </div>
+          <div class="odds-part">
+            <span class="k-label">Age Band Rate (45%)</span>
+            <span class="mono" style="font-weight:700">${fmtPct(row.ageRate, 1)}</span>
+            <span class="val-sub">Band: ${esc(row.ageBand)}</span>
+          </div>
+          <div class="odds-part">
+            <span class="k-label">TVL Scale Tilt</span>
+            <span class="mono" style="font-weight:700">${fmtSigned(row.tvlTilt * 100, 0)}%</span>
+            <span class="val-sub">Final: ${fmtPct(row.odds, 1)}</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <h3>5-Step Weekly Farming Playbook (${esc(row.capitalTier)} tier)</h3>
+        <ul class="step-list">${stepsHtml}</ul>
+        <div class="ev-summary mono">
+          <span>Weekly cost: <strong>$${row.totalCost}/wk</strong> (~${row.totalMinutes} min)</span>
+          <span>26w spend: <strong>$${row.cost26wUsd}</strong></span>
+          <span>Pro-rata EV floor (5% pool, $${row.capitalMidUsd}): <strong>${fmtUsd(row.evFloorUsd)}</strong></span>
+        </div>
+      </section>
+
+      <div class="verdict-box">
+        <span class="verdict-chip verdict-${esc(row.verdict)}">${esc(row.verdict)}</span>
+        <p>${esc(row.verdictReason)}</p>
+      </div>
+    `;
+
+    els.drawerBackdrop.hidden = false;
+    els.drawer.classList.add('open');
+    els.drawer.setAttribute('aria-hidden', 'false');
+  }
+
+  function closeDrawer() {
+    state.selectedSlug = null;
+    els.drawer.classList.remove('open');
+    els.drawer.setAttribute('aria-hidden', 'true');
+    els.drawerBackdrop.hidden = true;
+    renderBoard();
+  }
+
+  function renderMethodSection() {
+    const b = meta.beta;
+    const eq = `log10(MCap) = ${b[0].toFixed(3)} ${b[1] >= 0 ? '+' : '-'} ${Math.abs(b[1]).toFixed(3)}*log10(TVL) ${b[2] >= 0 ? '+' : '-'} ${Math.abs(b[2]).toFixed(3)}*Age ${b[3] >= 0 ? '+' : '-'} ${Math.abs(b[3]).toFixed(3)}*Mom ${b[4] >= 0 ? '+' : '-'} ${Math.abs(b[4]).toFixed(3)}*log10(Chains) + offset_cat`;
+    document.getElementById('equation-box').textContent = eq;
+
+    const defs = [
+      'Model intercept',
+      'Base-10 log of protocol TVL (USD)',
+      `Years since listing (null imputed to peer median ${meta.peerMedianAge.toFixed(2)}y)`,
+      '7-day TVL momentum clamped to [-0.6, +1.5], null = 0',
+      'Base-10 log of active chain count (min 1)',
+    ];
+    document.getElementById('beta-tbody').innerHTML = meta.betaLabels.map((label, i) => `<tr>
+      <td>${esc(label)}</td>
+      <td class="col-num mono">${fmtSigned(b[i], 4)}</td>
+      <td style="color:var(--text-muted)">${esc(defs[i])}</td>
     </tr>`).join('');
-  for (const tr of $('rows').querySelectorAll('tr')) {
-    tr.addEventListener('click', () => openDrawer(tr.dataset.slug));
-    tr.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
+
+    document.getElementById('blend-note').textContent =
+      `Ranking multiple blends 50% log10(shrunk category MCap/TVL, global median ${meta.globalRatio.toFixed(3)}x) + 50% log10(OLS implied multiple), clamped to [0.01x, 3.0x].`;
+
+    document.getElementById('method-split-tag').textContent =
+      `${meta.validation.trainCount} train / ${meta.validation.testCount} test (${meta.validation.splitRule})`;
+
+    document.getElementById('validation-tbody').innerHTML = meta.validation.estimators.map((e) => `
+      <tr class="${e.key === 'blend' ? 'row-highlight' : ''}">
+        <td>${esc(e.label)}</td>
+        <td class="col-num mono">${e.medianAbsLogErr.toFixed(3)}</td>
+        <td class="col-num mono">x/\u00f7${e.intervalFactor.toFixed(2)}</td>
+        <td class="col-num mono">${fmtPct(e.within2x, 1)}</td>
+        <td class="col-num mono">${fmtSigned(e.r2, 3)}</td>
+      </tr>
+    `).join('');
+
+    document.getElementById('offsets-tbody').innerHTML = meta.offsets.map((o) => `<tr>
+      <td>${esc(o.category)}</td>
+      <td class="col-num mono">${o.peerCount}</td>
+      <td class="col-num mono">${fmtSigned(o.medianResidual, 3)}</td>
+      <td class="col-num mono">${fmtSigned(o.offset, 3)}</td>
+      <td class="col-num mono">${o.shrunkRatio.toFixed(3)}x</td>
+    </tr>`).join('');
+
+    const cr = meta.cohortRates;
+    document.getElementById('cohort-base-note').textContent =
+      `Base cohort rate: ${cr.cohortTokenized}/${cr.cohortCount} (${fmtPct(cr.baseRate, 1)}) of protocols with TVL >= $5M carry a token. Categories with <10 protocols fall back to base rate.`;
+
+    document.getElementById('age-cohort-tbody').innerHTML = cr.ageBands.map((a) => `<tr>
+      <td class="mono">${esc(a.band)}</td>
+      <td class="col-num mono">${a.tokenized} / ${a.total}</td>
+      <td class="col-num mono">${fmtPct(a.rate, 1)}</td>
+    </tr>`).join('');
+
+    document.getElementById('cat-cohort-tbody').innerHTML = cr.categories.filter((c) => !c.usesFallback).map((c) => `<tr>
+      <td>${esc(c.category)}</td>
+      <td class="col-num mono">${c.tokenized}/${c.total}</td>
+      <td class="col-num mono">${fmtPct(c.rate, 1)}</td>
+    </tr>`).join('');
+
+    const ex = meta.exclusions;
+    document.getElementById('exclusion-grid').innerHTML = `
+      <div class="exclusion-card">
+        <h4>Peer Fitting Exclusions</h4>
+        <p>Peers require live MCap &gt; 0 and TVL &gt; 0 (${meta.counts.peers} protocols). Exactly <strong>${ex.deadTokenCount} dead-token records</strong> carrying MCap of 0 or -1 are excluded from fitting.</p>
+      </div>
+      <div class="exclusion-card">
+        <h4>Candidate Filter Rules</h4>
+        <p>No token (gecko_id and symbol null), TVL &ge; $5M, excluding categories (${esc(ex.excludedCategories.join(', '))}), whole words (${esc(ex.excludedNameWords.join(', '))}), version suffixes (${esc(ex.excludedVersionSuffixes.join(', '))}), and CEX prefixes (${esc(ex.excludedPrefixes.join(', '))}).</p>
+      </div>
+      <div class="exclusion-card">
+        <h4>Calibrated Triage Gates</h4>
+        <p><strong>PURSUE:</strong> odds &ge; 45%, implied &ge; $25M, multiple &ge; 0.15x, cost &le; $15/wk. <strong>SELECTIVE:</strong> odds &ge; 30%, implied &ge; $10M. <strong>WATCH:</strong> all other candidates.</p>
+      </div>
+    `;
+  }
+
+  function bindEvents() {
+    els.searchInput.addEventListener('input', () => {
+      state.search = els.searchInput.value;
+      state.page = 1;
+      renderBoard();
+    });
+
+    els.categorySelect.addEventListener('change', () => {
+      state.category = els.categorySelect.value;
+      state.page = 1;
+      renderBoard();
+    });
+
+    els.chainSelect.addEventListener('change', () => {
+      state.chain = els.chainSelect.value;
+      state.page = 1;
+      renderBoard();
+    });
+
+    els.verdictSelect.addEventListener('change', () => {
+      state.verdict = els.verdictSelect.value;
+      state.page = 1;
+      renderBoard();
+    });
+
+    els.sortSelect.addEventListener('change', () => {
+      state.sort = els.sortSelect.value;
+      state.overdueMode = state.sort === 'odds';
+      state.page = 1;
+      renderBoard();
+    });
+
+    els.overdueBtn.addEventListener('click', () => {
+      if (state.overdueMode) {
+        state.overdueMode = false;
+        state.sort = 'implied';
+        els.sortSelect.value = 'implied';
+      } else {
+        state.overdueMode = true;
+        state.sort = 'odds';
+        els.sortSelect.value = 'odds';
+      }
+      state.page = 1;
+      renderBoard();
+    });
+
+    els.resetBtn.addEventListener('click', () => {
+      state.search = '';
+      state.category = '';
+      state.chain = '';
+      state.verdict = '';
+      state.sort = 'implied';
+      state.overdueMode = false;
+      state.page = 1;
+      els.searchInput.value = '';
+      els.categorySelect.value = '';
+      els.chainSelect.value = '';
+      els.verdictSelect.value = '';
+      els.sortSelect.value = 'implied';
+      renderBoard();
+    });
+
+    els.prevPageBtn.addEventListener('click', () => {
+      if (state.page > 1) {
+        state.page -= 1;
+        renderBoard();
+      }
+    });
+
+    els.nextPageBtn.addEventListener('click', () => {
+      state.page += 1;
+      renderBoard();
+    });
+
+    els.showAllBtn.addEventListener('click', () => {
+      state.showAll = !state.showAll;
+      state.page = 1;
+      renderBoard();
+    });
+
+    els.tbody.addEventListener('click', (e) => {
+      const tr = e.target.closest('tr[data-slug]');
+      if (!tr) return;
+      openDrawer(tr.getAttribute('data-slug'));
+    });
+
+    els.drawerClose.addEventListener('click', closeDrawer);
+    els.drawerBackdrop.addEventListener('click', closeDrawer);
+
+    document.addEventListener('keydown', (e) => {
+      const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
+      const isEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+
+      if (e.key === '/' && !isEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        openDrawer(tr.dataset.slug);
+        els.searchInput.focus();
+        els.searchInput.select();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        if (state.selectedSlug !== null) {
+          closeDrawer();
+        } else if (document.activeElement === els.searchInput && els.searchInput.value) {
+          els.searchInput.value = '';
+          state.search = '';
+          state.page = 1;
+          renderBoard();
+        }
+        return;
+      }
+
+      if (state.selectedSlug !== null && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !isEditable) {
+        const list = getFilteredRows();
+        const curIdx = list.findIndex((r) => r.slug === state.selectedSlug);
+        if (curIdx === -1) return;
+        const nextIdx = e.key === 'ArrowDown' ? curIdx + 1 : curIdx - 1;
+        if (nextIdx >= 0 && nextIdx < list.length) {
+          e.preventDefault();
+          openDrawer(list[nextIdx].slug);
+        }
       }
     });
   }
-}
 
-$('q').addEventListener('input', (e) => { state.q = e.target.value; renderBoard(); });
-$('fcat').addEventListener('change', (e) => { state.cat = e.target.value; renderBoard(); });
-$('fchain').addEventListener('change', (e) => { state.chain = e.target.value; renderBoard(); });
-$('fverdict').addEventListener('change', (e) => { state.verdict = e.target.value; renderBoard(); });
-$('sort').addEventListener('change', (e) => {
-  state.sort = e.target.value;
-  state.dir = state.sort === 'rank' ? 1 : -1;
-  syncSortUi();
+  renderHeaderAndStats();
+  populateFilters();
+  renderMethodSection();
+  bindEvents();
   renderBoard();
-});
-$('overdue').addEventListener('click', () => {
-  if (state.sort === 'odds' && state.dir === -1) {
-    state.sort = 'implied';
-    state.dir = -1;
-  } else {
-    state.sort = 'odds';
-    state.dir = -1;
-  }
-  syncSortUi();
-  renderBoard();
-});
-for (const btn of document.querySelectorAll('.th-sort')) {
-  btn.addEventListener('click', () => {
-    const key = btn.dataset.sort;
-    if (state.sort === key) {
-      state.dir = -state.dir;
-    } else {
-      state.sort = key;
-      state.dir = key === 'rank' ? 1 : -1;
-    }
-    syncSortUi();
-    renderBoard();
-  });
-}
-
-// ---- detail drawer -----------------------------------------------------
-function verdictReason(r) {
-  const pool = Math.round(meta.verdictAssumptions.poolShare * 100);
-  const ev =
-    `Conservative per-farmer math: a ${pool}% airdrop pool of the ${fmtUsd(r.implied)} implied value, ` +
-    `shared pro-rata by ${fmtMoney(r.capitalUsd)} of capital over ${fmtUsd(r.tvl)} TVL and weighted by ` +
-    `${Math.round(r.odds * 100)}% launch odds, is about ${fmtMoney(r.evUsd)} expected, against ` +
-    `${fmtMoney(r.farmCost26)} of farm cost over ${meta.verdictAssumptions.weeks} weeks ` +
-    `(ratio ${r.evRatio.toFixed(2)}). Real allocations are usually activity- or tier-weighted, ` +
-    `so treat that as a floor; the verdict itself is triage over odds, size, multiple and weekly cost.`;
-  if (r.verdict === 'PURSUE') {
-    return `Clears every gate: odds at least 45%, implied at least $25M, multiple at least 0.15x, ` +
-      `weekly plan at most $15. Farm it properly. ${ev}`;
-  }
-  if (r.verdict === 'SELECTIVE') {
-    return `Odds at least 30% and implied at least $10M, but not every PURSUE gate. ` +
-      `Worth a position, sized with the x/÷${meta.intervalFactor} interval in mind. ${ev}`;
-  }
-  return `Does not clear the SELECTIVE gates yet. Keep it on the watchlist and revisit if TVL or cohort odds move. ${ev}`;
-}
-
-function openDrawer(slug) {
-  const r = rows.find((x) => x.slug === slug);
-  if (!r) return;
-  const lo = Math.round(r.implied / meta.intervalFactor);
-  const hi = Math.round(r.implied * meta.intervalFactor);
-  // Log scale: the two paths can differ by orders of magnitude when a
-  // category has one extreme peer, and a linear bar would hide the rest.
-  const wfVals = [r.tvl, r.ratioPath, r.regPath, r.implied];
-  const wfLo = Math.log10(Math.min(...wfVals)) - 0.3;
-  const wfHi = Math.log10(Math.max(...wfVals)) + 0.15;
-  const wf = (label, val, cls) => `
-    <div class="wf-row"><span class="lab">${label}</span>
-      <div class="wf-track"><div class="wf-fill ${cls}" style="width:${Math.max(3, ((Math.log10(val) - wfLo) / (wfHi - wfLo)) * 100)}%"></div></div>
-      <span class="amt">${fmtUsd(val)}</span></div>`;
-  // One shared log10 axis for the whole board, so intervals can be
-  // compared between protocols instead of every bar looking identical.
-  const axisLo = Math.log10(Math.min(...rows.map((x) => x.implied)) / meta.intervalFactor);
-  const axisHi = Math.log10(Math.max(...rows.map((x) => x.implied)) * meta.intervalFactor);
-  const pct = (v) => ((Math.log10(v) - axisLo) / (axisHi - axisLo)) * 100;
-  const rangeLeft = pct(lo);
-  const rangeWidth = pct(hi) - rangeLeft;
-  const dotPct = pct(r.implied);
-  const tiltPts = Math.round(r.tvlTilt * 100);
-  $('drawer-body').innerHTML = `
-    <h2 id="drawer-title">#${r.rank} ${esc(r.name)}</h2>
-    <p class="sub">${esc(r.category)} · ${esc(r.chains.join(', '))} · records no token</p>
-    <div class="kv">
-      <div><div class="v">${fmtUsd(r.tvl)}</div><div class="k">TVL</div></div>
-      <div><div class="v">${fmtUsd(r.implied)}</div><div class="k">Implied value</div></div>
-      <div><div class="v">${r.multiple.toFixed(2)}x</div><div class="k">Implied multiple</div></div>
-      <div><div class="v">${Math.round(r.odds * 100)}%</div><div class="k">Launch odds</div></div>
-      <div><div class="v">${fmtMoney(r.totalCost)}</div><div class="k">Weekly farm cost</div></div>
-      <div><div class="v">${r.verdict}</div><div class="k">Verdict</div></div>
-    </div>
-    <h3>Valuation breakdown</h3>
-    ${wf('TVL today', r.tvl, 'tvl')}
-    ${wf('Category-ratio path', r.ratioPath, 'ratio')}
-    ${wf('Regression path', r.regPath, 'reg')}
-    ${wf('Blended implied', r.implied, 'blend')}
-    <div class="wf-axis"><span>${fmtUsd(Math.pow(10, wfLo))}</span><span>log10 scale</span><span>${fmtUsd(Math.pow(10, wfHi))}</span></div>
-    <p class="note">The blend is the geometric mean of the two paths, capped to [0.01x, 3.00x] TVL.${r.multiple <= 0.011 ? ' This protocol sits at the 0.01x floor, so the blend is floored, not fitted.' : ''}${r.multiple >= 2.99 ? ' This protocol sits at the 3.00x cap, so the blend is capped, not fitted.' : ''}</p>
-    <h3>Honest interval</h3>
-    <div class="interval-bar">
-      <div class="interval-range" style="left:${rangeLeft}%;width:${rangeWidth}%"></div>
-      <div class="interval-dot" style="left:calc(${dotPct}% - 2px)"></div>
-    </div>
-    <div class="interval-lab"><span>${fmtUsd(Math.pow(10, axisLo))}</span><span>${fmtUsd(lo)} – ${fmtUsd(r.implied)} – ${fmtUsd(hi)}</span><span>${fmtUsd(Math.pow(10, axisHi))}</span></div>
-    <p class="note">x/÷${meta.intervalFactor} around the point estimate, from the blend's held-out median error, plotted on the board-wide log10 axis so intervals compare across protocols.</p>
-    <h3>Closest tokenized peers</h3>
-    ${r.peers.length ? `<table class="mini"><thead><tr><th>Peer</th><th class="num">TVL</th><th class="num">Market cap</th><th class="num">Mcap/TVL</th></tr></thead>
-      <tbody>${r.peers.map((p) => `<tr><td>${esc(p.name)}</td><td class="num">${fmtUsd(p.tvl)}</td><td class="num">${fmtUsd(p.mcap)}</td><td class="num">${p.ratio.toFixed(2)}x</td></tr>`).join('')}</tbody></table>`
-      : '<p class="note">No tokenized peer in this category in the snapshot; the global ratio carries the estimate.</p>'}
-    <h3>Launch odds</h3>
-    <p class="odds-note">${Math.round(r.odds * 100)}% = 55% of the ${esc(r.category)} cohort rate (${Math.round(r.catRate * 100)}%)
-      plus 45% of the age-band rate (${Math.round(r.ageRate * 100)}%), plus a TVL tilt of ${tiltPts >= 0 ? '+' : ''}${tiltPts} points,
-      clamped to [3%, 95%], against a base rate of ${Math.round(meta.cohort.baseRate * 100)}%.
-      That is the share of comparable protocols that already have a token: a pre-token protocol in a high-rate cohort is overdue, not unlikely.</p>
-    <h3>Farm plan, weekly</h3>
-    <ol class="farm">${r.farmSteps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-    <p class="note">Total farm cost about ${fmtMoney(r.totalCost)} per weekly cycle on ${esc(r.farmChain)} (${esc(r.gasLabel)}), gas and fees included in each step tag.</p>
-    <div class="verdict-box"><span class="chip ${r.verdict}">${r.verdict}</span><p>${verdictReason(r)}</p></div>`;
-  lastFocused = document.activeElement;
-  $('drawer').hidden = false;
-  $('scrim').hidden = false;
-  $('drawer').scrollTop = 0;
-  $('drawer-close').focus();
-}
-
-let lastFocused = null;
-function closeDrawer() {
-  if ($('drawer').hidden) return;
-  $('drawer').hidden = true;
-  $('scrim').hidden = true;
-  if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
-  lastFocused = null;
-}
-$('drawer-close').addEventListener('click', closeDrawer);
-$('scrim').addEventListener('click', closeDrawer);
-// Global keyboard shortcuts: Escape closes the drawer, Tab traps focus inside
-// an open drawer, and "/" jumps directly to the protocol search input.
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeDrawer();
-  if (e.key === 'Tab' && !$('drawer').hidden) {
-    const focusable = $('drawer').querySelectorAll('button, a[href], input, select, [tabindex]');
-    if (focusable.length) {
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    }
-  }
-  const tag = document.activeElement?.tagName;
-  if (
-    e.key === '/' &&
-    !e.ctrlKey && !e.metaKey && !e.altKey &&
-    tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA'
-  ) {
-    const searchInput = $('q');
-    if (!searchInput) return;
-    e.preventDefault();
-    closeDrawer();
-    searchInput.focus();
-    searchInput.select();
-  }
-});
-
-// ---- method ------------------------------------------------------------
-function miniTable(head, bodyRows) {
-  return `<table class="mini"><thead><tr>${head.map((h, i) =>
-    `<th${i > 0 ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead>
-    <tbody>${bodyRows.join('')}</tbody></table>`;
-}
-
-const signedTerm = (coef, label) =>
-  `${coef < 0 ? '−' : '+'} ${Math.abs(coef).toFixed(3)}·${label}`;
-
-function renderMethod() {
-  const b = meta.beta;
-  const v = meta.validation;
-  const betaTerms = ['Intercept', 'log10(TVL)', 'Age (years)', 'Momentum (7d, clamped)', 'log10(chains)'];
-  $('method-body').innerHTML = `
-    <p>The model is fitted from the snapshot itself at run time. ${meta.peersFitted} tokenized peers
-      (market cap and TVL both recorded) train an ordinary least squares regression; every number
-      below is recomputed from the sealed data, none of it is typed in.</p>
-    <div class="eq">log10(mcap) = ${b[0].toFixed(3)} ${signedTerm(b[1], 'log10(TVL)')} ${signedTerm(b[2], 'age')} ${signedTerm(b[3], 'momentum')} ${signedTerm(b[4], 'log10(chains)')} + category offset</div>
-    <h3>Fitted coefficients</h3>
-    ${miniTable(['Term', 'Beta'], betaTerms.map((term, i) =>
-      `<tr><td>${term}</td><td class="num">${b[i] >= 0 ? '+' : ''}${b[i].toFixed(4)}</td></tr>`))}
-    <p>Momentum is the 7-day TVL change clamped to [-0.6, +1.5]. Missing listing dates take the peer
-      median age of ${meta.medianAge} years. A second path values each protocol at its category's shrunk
-      median mcap/TVL ratio (global median ${meta.globalRatio}x); the implied multiple is the geometric
-      mean of the two paths, capped to [0.01x, 3.00x].</p>
-    <div class="cols">
-      <div><h3>Category offsets (log10)</h3>
-        ${miniTable(['Category', 'Offset'], meta.offsets.map((o) =>
-          `<tr><td>${esc(o.category)}</td><td class="num">${o.offset >= 0 ? '+' : ''}${o.offset.toFixed(3)}</td></tr>`))}
-      </div>
-      <div><h3>Category mcap/TVL ratios</h3>
-        ${miniTable(['Category', 'Ratio'], meta.ratios.map((o) =>
-          `<tr><td>${esc(o.category)}</td><td class="num">${o.ratio.toFixed(2)}x</td></tr>`))}
-      </div>
-    </div>
-    <h3>Held-out validation</h3>
-    <p>Deterministic split on the full sha256 digest of each slug, read as a big integer mod 5:
-      ${v.train} peers train, ${v.test} peers test, and all three estimators are scored on the
-      held-out peers, including the blend this board ranks by. R2 is in log10 space; a negative
-      R2 means the estimator does worse than predicting the test-set mean.</p>
-    ${miniTable(['Estimator', 'Median |log error|', 'Typical miss', 'Within 2x', 'R2 (log)'],
-      v.estimators.map((e) =>
-        `<tr><td>${esc(e.name)}</td><td class="num">${e.medianAbsLogErr.toFixed(3)}</td>` +
-        `<td class="num">x/÷${e.medianFactor.toFixed(2)}</td>` +
-        `<td class="num">${Math.round(e.within2x * 100)}%</td>` +
-        `<td class="num">${e.r2.toFixed(3)}</td></tr>`))}
-    <div class="honest"><p>Launch value is only weakly predictable from TVL, category, age, momentum and
-      chains, because tokenomics are not in the snapshot. That is why this board sells intervals and
-      odds, not false precision: every implied value carries a x/÷${meta.intervalFactor} band, derived
-      from the blend's own held-out median error above.</p></div>
-    <h3>Verdicts and prime candidates</h3>
-    <p>Verdicts are calibrated triage gates, not a promise of profit. PURSUE needs launch odds of at
-      least 45%, implied value of at least $25M, a multiple of at least 0.15x and a weekly farm plan
-      costing at most $15 (${meta.verdictCounts.PURSUE} protocols). SELECTIVE needs odds of at least
-      30% and implied of at least $10M (${meta.verdictCounts.SELECTIVE}). The rest are WATCH
-      (${meta.verdictCounts.WATCH}). Each drawer also shows a conservative per-farmer expected value:
-      a ${Math.round(meta.verdictAssumptions.poolShare * 100)}% airdrop pool of the implied value,
-      shared pro-rata by the farmer's capital over TVL, weighted by launch odds, against
-      ${meta.verdictAssumptions.weeks} weeks of farm cost. Prime candidate tags go to the three
-      largest implied values among protocols with launch odds of at least 40%, so size alone never
-      earns the tag. One bias to keep in mind: the peer set only contains protocols that already
-      launched and kept a recorded market cap, so survivorship and opt-out bias flatter the fit;
-      protocols that chose never to launch are invisible to it.</p>
-    <h3>Launch-odds cohorts</h3>
-    <p>Base rate: ${meta.cohort.tokenized} of ${meta.cohort.size} protocols at or above ${fmtUsd(meta.dataFloorUsd)} TVL already
-      record a token (${Math.round(meta.cohort.baseRate * 100)}%). Odds blend the category rate (55%)
-      and the age-band rate (45%), with a small TVL tilt, clamped to [3%, 95%].</p>
-    <div class="cols">
-      <div><h3>Category tokenization rate</h3>
-        ${miniTable(['Category', 'Rate', 'n'], meta.cohort.categories.map((c) =>
-          `<tr><td>${esc(c.category)}</td><td class="num">${Math.round(c.rate * 100)}%</td><td class="num">${c.n}</td></tr>`))}
-      </div>
-      <div><h3>Age-band tokenization rate</h3>
-        ${miniTable(['Age band', 'Rate', 'n'], meta.cohort.ageBands.map((c) =>
-          `<tr><td>${esc(c.label)}</td><td class="num">${Math.round(c.rate * 100)}%</td><td class="num">${c.n}</td></tr>`))}
-      </div>
-    </div>
-    <h3>Who is excluded, and why</h3>
-    <p>Rankable means: records no token, TVL at least ${fmtUsd(meta.dataFloorUsd)} (the snapshot's own
-      inclusion floor; the house watchlist floor is ${meta.watchlistFloorUsd ? fmtUsd(meta.watchlistFloorUsd) : 'not recorded'} and applies to the watchlist only),
-      and not a wrapped, staked or bridged product
-      of a token that already trades. Excluded categories: CEX, Bridge, Canonical Bridge, Liquid
-      Staking, Liquid Restaking, Restaked BTC. Names carrying the whole word wrapped, staked or
-      staking, ending in a version marker, or starting with an exchange name are also out.
-      ${meta.deadTokens.length} records carry a market cap of 0 or -1 (dead tokens: ${esc(meta.deadTokens.join(', '))})
-      and are excluded from fitting.</p>`;
-}
-
-$('back-board').addEventListener('click', () => {
-  document.body.classList.remove('method-view');
-  document.querySelector('.controls').scrollIntoView();
-});
-
-// ---- boot, with deep links for sharing a view --------------------------
-// Parameters are validated against the data before they touch state,
-// and the board renders once with the final state.
-const params = new URLSearchParams(location.search);
-const catParam = params.get('cat');
-if (catParam && cats.includes(catParam)) { state.cat = catParam; $('fcat').value = catParam; }
-const chainParam = params.get('chain');
-if (chainParam && chains.includes(chainParam)) { state.chain = chainParam; $('fchain').value = chainParam; }
-const verdictParam = params.get('verdict');
-if (verdictParam && ['PURSUE', 'SELECTIVE', 'WATCH'].includes(verdictParam)) {
-  state.verdict = verdictParam;
-  $('fverdict').value = verdictParam;
-}
-const sortParam = params.get('sort');
-if (sortParam && SORT_KEYS.includes(sortParam)) {
-  state.sort = sortParam;
-  state.dir = sortParam === 'rank' ? 1 : -1;
-}
-syncSortUi();
-renderBoard();
-renderMethod();
-if (params.get('detail')) {
-  const rank = Number(params.get('detail'));
-  const row = Number.isInteger(rank) ? rows.find((r) => r.rank === rank) : null;
-  if (row) openDrawer(row.slug);
-}
-if (params.get('view') === 'method') {
-  document.body.classList.add('method-view');
-  window.scrollTo(0, 0);
-}
 })();

@@ -1,88 +1,289 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lytoos Launch Radar</title>
-<link rel="stylesheet" href="app.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LYTOOS LAUNCH RADAR — Pre-Token Valuation &amp; Launch Odds</title>
+  <link rel="stylesheet" href="./app.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand">
-    <div class="scope" aria-hidden="true"><span class="sweep"></span><span class="blip b1"></span><span class="blip b2"></span><span class="blip b3"></span></div>
-    <div>
-      <h1>LYTOOS LAUNCH RADAR</h1>
-      <p class="tagline">Pre-token protocols ranked by fitted implied launch value, with launch odds and a costed farm plan for each.</p>
+  <div class="radar-shell">
+    <header class="site-header" id="top">
+      <span class="header-sweep" aria-hidden="true"></span>
+      <div class="brand-group">
+        <div class="radar-emblem" aria-hidden="true">
+          <span class="ring ring-outer"></span>
+          <span class="ring ring-mid"></span>
+          <span class="ring ring-inner"></span>
+          <span class="blip"></span>
+        </div>
+        <div class="brand-text">
+          <div class="wordmark-row">
+            <h1 class="wordmark">LYTOOS LAUNCH RADAR</h1>
+            <span class="badge badge-model" id="model-badge">MODEL radar-3 (fitted)</span>
+          </div>
+          <p class="subtitle">Empirical pre-token launch valuation, uncertainty intervals, and cohort tokenization odds</p>
+        </div>
+      </div>
+      <div class="header-meta">
+        <div class="snapshot-pill">
+          <span class="dot-live" aria-hidden="true"></span>
+          <span>SNAPSHOT <strong id="snapshot-date" class="mono">2026-11-14</strong></span>
+        </div>
+        <nav class="header-nav" aria-label="Sections">
+          <a href="#board-section" class="nav-link">Board</a>
+          <a href="#method-section" class="nav-link">Method &amp; Validation</a>
+        </nav>
+      </div>
+    </header>
+
+    <section class="stat-band" id="stat-band" aria-label="Snapshot summary metrics">
+      <div class="stat-card">
+        <span class="stat-label">Protocols Scanned</span>
+        <span class="stat-value mono" id="stat-scanned">--</span>
+        <span class="stat-sub" id="stat-dead-sub">Sealed DefiLlama universe</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Peers Fitted</span>
+        <span class="stat-value mono" id="stat-peers">--</span>
+        <span class="stat-sub">Live MCap &gt; 0 &amp; TVL &gt; 0</span>
+      </div>
+      <div class="stat-card stat-card-amber">
+        <span class="stat-label">Held-Out Median Error</span>
+        <span class="stat-value mono" id="stat-error">--</span>
+        <span class="stat-sub">Blend estimator (test split)</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Ranked Candidates</span>
+        <span class="stat-value mono" id="stat-candidates">--</span>
+        <span class="stat-sub" id="stat-verdict-sub">Triage split</span>
+      </div>
+      <div class="stat-card stat-card-green">
+        <span class="stat-label">Watchlist Coverage</span>
+        <span class="stat-value mono" id="stat-watchlist">--</span>
+        <span class="stat-sub">Mandatory coverage check</span>
+      </div>
+      <div class="stat-card stat-card-green">
+        <span class="stat-label">Total Implied Value</span>
+        <span class="stat-value mono" id="stat-total-implied">--</span>
+        <span class="stat-sub" id="stat-total-tvl">Aggregate pre-token TVL</span>
+      </div>
+    </section>
+
+    <main id="board-section" class="board-section">
+      <section class="read-guide" aria-label="How to read this board">
+        <div class="read-guide-title">How to read this board</div>
+        <div class="read-guide-items">
+          <div class="guide-item">
+            <span class="guide-key mono">Implied Value</span>
+            <span class="guide-desc">50/50 geometric blend of shrunk category MCap/TVL ratio and OLS regression prediction (clamped 0.01x-3.0x TVL).</span>
+          </div>
+          <div class="guide-item">
+            <span class="guide-key guide-amber mono" id="guide-interval-key">Interval (x/&divide;4.95)</span>
+            <span class="guide-desc">Out-of-sample median error band; realistic launch valuations typically span from value &divide; factor to value &times; factor.</span>
+          </div>
+          <div class="guide-item">
+            <span class="guide-key mono">Launch Odds</span>
+            <span class="guide-desc">Empirical tokenization probability combining 55% category cohort rate, 45% age-band rate, and TVL scale tilt.</span>
+          </div>
+        </div>
+      </section>
+
+      <div class="controls-bar">
+        <div class="control-group search-group">
+          <label for="search-input" class="sr-only">Search protocols</label>
+          <div class="search-input-wrap">
+            <input id="search-input" type="search" placeholder="Search protocol, slug, category, chain..." autocomplete="off">
+            <kbd class="kbd-hint mono" title="Press / to focus search">/</kbd>
+          </div>
+        </div>
+        <div class="control-group">
+          <label for="category-select" class="control-label">Category</label>
+          <select id="category-select"><option value="">All categories</option></select>
+        </div>
+        <div class="control-group">
+          <label for="chain-select" class="control-label">Chain</label>
+          <select id="chain-select"><option value="">All chains</option></select>
+        </div>
+        <div class="control-group">
+          <label for="verdict-select" class="control-label">Verdict</label>
+          <select id="verdict-select">
+            <option value="">All verdicts</option>
+            <option value="PURSUE">PURSUE</option>
+            <option value="SELECTIVE">SELECTIVE</option>
+            <option value="WATCH">WATCH</option>
+          </select>
+        </div>
+        <div class="control-group">
+          <label for="sort-select" class="control-label">Sort</label>
+          <select id="sort-select">
+            <option value="implied">Implied value</option>
+            <option value="odds">Launch odds</option>
+            <option value="tvl">TVL</option>
+          </select>
+        </div>
+        <div class="control-actions">
+          <button type="button" id="overdue-btn" class="btn btn-amber">Most overdue</button>
+          <button type="button" id="reset-btn" class="btn btn-ghost">Reset</button>
+        </div>
+      </div>
+
+      <div class="board-status-row">
+        <div id="result-count" class="result-count mono">Loading candidates...</div>
+        <div class="pagination-controls" id="pagination-controls">
+          <button type="button" id="prev-page-btn" class="btn btn-sm">Prev</button>
+          <span id="page-indicator" class="mono page-indicator">Page 1 / 1</span>
+          <button type="button" id="next-page-btn" class="btn btn-sm">Next</button>
+          <button type="button" id="show-all-btn" class="btn btn-sm btn-outline">Show all</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="radar-table" id="radar-table">
+          <thead>
+            <tr>
+              <th class="col-rank">Rank</th>
+              <th class="col-protocol">Protocol</th>
+              <th class="col-category">Category</th>
+              <th class="col-num">TVL</th>
+              <th class="col-num">Implied Value</th>
+              <th class="col-num">Multiple</th>
+              <th class="col-odds">Launch Odds</th>
+              <th class="col-verdict">Verdict</th>
+            </tr>
+          </thead>
+          <tbody id="board-tbody"></tbody>
+        </table>
+      </div>
+    </main>
+
+    <section id="method-section" class="method-section" aria-label="Methodology and validation">
+      <div class="section-heading-row">
+        <div>
+          <span class="eyebrow">METHODOLOGY &amp; EMPIRICAL CALIBRATION</span>
+          <h2>Fitted Valuation Model, Held-Out Error, and Cohort Rates</h2>
+        </div>
+        <span class="mono muted-tag" id="method-split-tag">Deterministic 80/20 split</span>
+      </div>
+
+      <div class="method-grid-2">
+        <article class="panel">
+          <h3>Fitted Log-Linear Regression &amp; Blend Formula</h3>
+          <div class="equation-box mono" id="equation-box"></div>
+          <table class="mini-table" id="beta-table">
+            <thead>
+              <tr>
+                <th>Feature</th>
+                <th class="col-num">Coefficient (&beta;)</th>
+                <th>Definition</th>
+              </tr>
+            </thead>
+            <tbody id="beta-tbody"></tbody>
+          </table>
+          <p class="panel-note" id="blend-note"></p>
+        </article>
+
+        <article class="panel">
+          <h3>Held-Out Peer Validation (Out-of-Sample)</h3>
+          <table class="mini-table" id="validation-table">
+            <thead>
+              <tr>
+                <th>Estimator</th>
+                <th class="col-num">Med |log10 err|</th>
+                <th class="col-num">Interval (x/&divide;)</th>
+                <th class="col-num">Within 2x</th>
+                <th class="col-num">R&sup2; (log10)</th>
+              </tr>
+            </thead>
+            <tbody id="validation-tbody"></tbody>
+          </table>
+          <div class="honest-callout">
+            <strong>Honest predictability warning:</strong> Launch market cap is only weakly predictable from TVL, protocol age, 7-day momentum, and chain count because tokenomics (FDV, circulating float, insider unlocks, and narrative demand) are not in the snapshot. Treat the <strong>uncertainty interval</strong> and <strong>empirical launch odds</strong> as the real decision product rather than false point-estimate precision.
+          </div>
+        </article>
+      </div>
+
+      <div class="method-grid-2">
+        <article class="panel">
+          <h3>Category Offsets &amp; Shrunk Ratios (n &ge; 3 Peers)</h3>
+          <p class="panel-note">Category offsets shrink median OLS residuals by n/(n+4); ratios shrink category median MCap/TVL toward the global peer median.</p>
+          <div class="mini-table-scroll">
+            <table class="mini-table">
+              <thead>
+                <tr>
+                  <th>Category</th>
+                  <th class="col-num">Peers</th>
+                  <th class="col-num">Med Resid</th>
+                  <th class="col-num">Offset</th>
+                  <th class="col-num">Shrunk Ratio</th>
+                </tr>
+              </thead>
+              <tbody id="offsets-tbody"></tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel">
+          <h3>Cohort Tokenization Rates (TVL &ge; $5M)</h3>
+          <p class="panel-note" id="cohort-base-note"></p>
+          <div class="cohort-subgrid">
+            <div>
+              <h4 class="sub-heading">By Age Band (45% weight)</h4>
+              <table class="mini-table">
+                <thead>
+                  <tr>
+                    <th>Age Band</th>
+                    <th class="col-num">Tokenized / Total</th>
+                    <th class="col-num">Rate</th>
+                  </tr>
+                </thead>
+                <tbody id="age-cohort-tbody"></tbody>
+              </table>
+            </div>
+            <div>
+              <h4 class="sub-heading">By Category (55% weight, n &ge; 10)</h4>
+              <div class="mini-table-scroll compact-scroll">
+                <table class="mini-table">
+                  <thead>
+                    <tr>
+                      <th>Category</th>
+                      <th class="col-num">Tok / N</th>
+                      <th class="col-num">Rate</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cat-cohort-tbody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+
+      <article class="panel exclusion-panel">
+        <h3>Universe Filter, Dead-Token Handling &amp; Triage Gates</h3>
+        <div class="exclusion-grid" id="exclusion-grid"></div>
+      </article>
+    </section>
+
+    <footer class="site-footer">
+      <p>Built from a sealed DefiLlama snapshot dated 2026-11-14. Estimates, not financial advice.</p>
+    </footer>
+  </div>
+
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+  <aside class="detail-drawer" id="detail-drawer" aria-hidden="true" aria-label="Protocol detail inspector">
+    <div class="drawer-header">
+      <div class="drawer-title-wrap">
+        <div class="drawer-badges" id="drawer-badges"></div>
+        <h2 id="drawer-name">--</h2>
+        <p id="drawer-meta" class="drawer-meta"></p>
+      </div>
+      <button type="button" id="drawer-close" class="drawer-close" aria-label="Close detail drawer">&times;</button>
     </div>
-  </div>
-  <div class="badges">
-    <span class="badge model">MODEL radar-v2 (fitted)</span>
-    <span class="badge">Snapshot <span id="asof">…</span></span>
-    <span class="badge">DefiLlama sealed snapshot</span>
-    <a class="badge focus-ring" href="#method" aria-label="Jump to methodology section">Method, fitted in the open</a>
-  </div>
-</header>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
 
-<p class="data-error" id="data-error" role="alert" hidden></p>
-
-<section class="stats" id="stats" aria-label="Model summary"></section>
-
-<section class="read-strip" aria-label="How to read this board">
-  <div><strong>Implied value</strong><span>What a token might be worth at launch if the protocol's record stayed as it is, fitted from tokenized peers.</span></div>
-  <div><strong>Interval x/&divide;<span id="interval-factor">…</span></strong><span>The honest error band, from held-out testing of the blend itself. Launch value is only weakly predictable, so read the range, not the point.</span></div>
-  <div><strong>Launch odds</strong><span>Share of comparable protocols that already have a token. High odds on a pre-token protocol means overdue, not unlikely.</span></div>
-</section>
-
-<section class="controls" aria-label="Board controls">
-  <label class="search">Search <input id="q" class="focus-ring" type="search" placeholder="Name, category or chain ( / )" aria-label="Search protocols by name, category, or chain" autocomplete="off"></label>
-  <label>Category <select id="fcat" class="focus-ring" aria-label="Filter by category"></select></label>
-  <label>Chain <select id="fchain" class="focus-ring" aria-label="Filter by chain"></select></label>
-  <label>Verdict <select id="fverdict" class="focus-ring" aria-label="Filter by verdict">
-    <option value="">All verdicts</option><option>PURSUE</option><option>SELECTIVE</option><option>WATCH</option>
-  </select></label>
-  <label>Sort <select id="sort" class="focus-ring" aria-label="Sort protocols">
-    <option value="implied">Implied value</option>
-    <option value="odds">Launch odds</option>
-    <option value="tvl">TVL</option>
-    <option value="multiple">Multiple</option>
-    <option value="rank">Rank</option>
-  </select></label>
-  <button id="overdue" class="focus-ring" type="button" aria-pressed="false" aria-label="Sort by highest launch odds">Most overdue</button>
-  <span class="count" id="count" aria-live="polite"></span>
-</section>
-
-<main class="board-wrap" aria-label="Protocol board">
-  <table class="board" id="board" aria-label="Pre-token protocols ranked by implied launch value">
-    <thead><tr>
-      <th class="num" data-sort="rank"><button type="button" class="th-sort focus-ring" data-sort="rank" aria-label="Sort by rank">Rank</button></th><th>Protocol</th><th>Category</th>
-      <th class="num" data-sort="tvl"><button type="button" class="th-sort focus-ring" data-sort="tvl" aria-label="Sort by TVL">TVL</button></th>
-      <th class="num" data-sort="implied"><button type="button" class="th-sort focus-ring" data-sort="implied" aria-label="Sort by implied value">Implied value</button></th>
-      <th class="num" data-sort="multiple"><button type="button" class="th-sort focus-ring" data-sort="multiple" aria-label="Sort by implied multiple">Multiple</button></th>
-      <th data-sort="odds"><button type="button" class="th-sort focus-ring" data-sort="odds" aria-label="Sort by launch odds">Launch odds</button></th><th>Verdict</th>
-    </tr></thead>
-    <tbody id="rows"></tbody>
-  </table>
-  <p class="empty" id="empty" hidden>No protocols match those filters.</p>
-</main>
-
-<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
-  <button class="close focus-ring" id="drawer-close" type="button" aria-label="Close detail">&times;</button>
-  <div id="drawer-body"></div>
-</aside>
-<div class="scrim" id="scrim" hidden></div>
-
-<section class="method" id="method" aria-label="Method">
-  <button class="back-board focus-ring" id="back-board" type="button" aria-label="Return to protocol board">&larr; Back to board</button>
-  <h2>Method, fitted in the open</h2>
-  <div id="method-body"></div>
-</section>
-
-<footer>
-  <p>Built from a sealed DefiLlama snapshot dated <span id="foot-asof">…</span>. Estimates, not financial advice.</p>
-  <p class="foot-note">A protocol below records no token on DefiLlama; that is not proof it has none. Implied value is this radar's own claim.</p>
-</footer>
-
-<script src="../data.js"></script>
-<script src="app.js"></script>
+  <script src="../data.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>
