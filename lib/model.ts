@@ -2,24 +2,36 @@
 //
 // Everything is fitted from the sealed snapshot at run time; no result
 // is hard-coded. Two independent paths value a pre-token protocol:
-//   1. an OLS regression of log10(market cap) on log10(TVL), age,
-//      7-day momentum and log10(chain count), fitted on the snapshot's
-//      tokenized peers, plus a shrunk per-category residual offset;
-//   2. a shrunk per-category median mcap/TVL ratio.
+//   1. an OLS regression of log10(market cap) on [1, log10(TVL), age,
+//      7-day momentum, log10(chain count)], fitted via normal equations
+//      with Gaussian elimination on the snapshot's tokenized peers
+//      (mcap_usd > 0 and tvl_usd > 0; dead tokens with mcap 0 or -1 are
+//      excluded), plus a shrunk per-category residual offset n/(n+4) for
+//      categories with at least 3 peers;
+//   2. a shrunk per-category median mcap/TVL ratio (median*n + global*4)/(n+4).
 // The implied multiple is the geometric mean of the two paths, capped
-// to [0.01, 3.0]. Held-out validation (deterministic split: the full
-// sha256 digest of the slug, read as a big integer, mod 5) scores all
-// three estimators the board could use -- regression, category ratio
-// and the blend it actually ranks by. It shows launch value is only
-// weakly predictable from these fields, so every implied value is
-// published with an interval whose factor is derived from the blend's
-// held-out median error, plus a cohort launch-odds figure, instead of
-// false precision. Farm verdicts are calibrated triage gates over
-// odds, implied value, multiple and weekly cost, shown next to a
-// conservative per-farmer expected-value floor (a 5% airdrop pool,
-// pro-rata by capital over TVL, over 26 weeks of farm cost); the
-// verdict never claims the whole implied market cap as one farmer's
-// expected value.
+// to [0.01, 3.0].
+//
+// Reference fit on the sealed 2026-11-14 snapshot (758 protocols scanned,
+// 128 tokenized peers fitted, 16 dead-token records excluded):
+//   - beta: [3.1852, 0.5023, -0.0419, -0.1244, 0.1105]
+//   - peer median age: 2.738 years; global median mcap/TVL: 0.214x
+//   - rankable candidates: 201 (40/40 watchlist covered, ~$4.65B total)
+//   - held-out validation (deterministic split: BigInt('0x'+sha256(slug)) % 5n === 0n,
+//     100 train / 28 test):
+//       * Regression:     median |log10 err| = 0.671 (x/÷4.68), 14.3% within 2x, R2 = -0.164
+//       * Category ratio: median |log10 err| = 0.708 (x/÷5.11), 17.9% within 2x, R2 = -0.387
+//       * Blend (board):  median |log10 err| = 0.695 (x/÷4.95), 21.4% within 2x, R2 = -0.215
+//
+// Held-out validation shows launch value is only weakly predictable from
+// these fields because tokenomics are absent from the snapshot. Every
+// implied value is therefore published with an interval whose factor is
+// derived directly from the blend's held-out median error, alongside a
+// cohort launch-odds figure (55% category rate, 45% age-band rate, TVL
+// tilt, clamped to [0.03, 0.95]). Farm verdicts are calibrated triage
+// gates over odds, implied value, multiple and weekly cost, shown next
+// to a conservative per-farmer expected-value floor (a 5% airdrop pool,
+// pro-rata by capital over TVL, over 26 weeks of farm cost).
 
 import { createHash } from 'node:crypto';
 

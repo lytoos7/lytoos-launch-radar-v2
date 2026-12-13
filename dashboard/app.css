@@ -169,14 +169,20 @@ footer{padding:20px 32px 34px;border-top:1px solid var(--line);color:var(--dim);
   .method,footer{padding-left:16px;padding-right:16px}
   table.mini{font-size:12.5px}
 }
-button:focus-visible,tr:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+button:focus-visible,a:focus-visible,tr:focus-visible,.focus-ring:focus-visible,.controls input:focus-visible,.controls select:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){
   .sweep{animation:none}
   html{scroll-behavior:auto}
 }
 @media print{
   body{background:#fff;color:#111}
-  .controls,.drawer,.scrim,#overdue{display:none!important}
-  .board td,.board th{border-color:#ccc}
-  .stat .v,.rank{color:#111}
+  .top,.read-strip,.method .eq,.honest{background:#fff;color:#111;border-color:#bbb}
+  .controls,.drawer,.scrim,#overdue,.back-board,.scope{display:none!important}
+  .stats,.stat,.read-strip div,.board th,.board td,table.mini th,table.mini td,footer,.method{border-color:#ccc}
+  .board tbody tr.prime{background:#f4f7f5}
+  .board tbody tr{break-inside:avoid}
+  a,.tagline,.stat .v,.stat .v.amber,.stat .k,.read-strip strong,.read-strip span,.rank,.prime .rank,.cat,.chains,.interval,.mult,.odds-pct,.method h3,.method p,.honest p,.foot-note,footer{color:#111}
+  .badge,.badge.model,.chip,.chip.PURSUE,.chip.SELECTIVE,.chip.WATCH,.prime-tag{background:#fff;color:#111;border:1px solid #555}
+  .odds-bar{background:#e5e7eb;border:1px solid #999}
+  .odds-fill{background:#333}
 }

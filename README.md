@@ -67,7 +67,8 @@ data out of the dossier's source text). If the data fails to load, the
 page shows an error banner instead of a blank board. Deep links:
 `?detail=1` opens the rank-1 detail drawer, `?cat=Lending` applies a
 category filter, `?sort=odds` sorts by launch odds, `?view=method` shows
-the method section. Press `/` to focus search.
+the method section. Press `/` to focus search; interactive controls expose
+ARIA labels, keyboard focus rings and high-contrast print styles.
 
 ## Layout
 

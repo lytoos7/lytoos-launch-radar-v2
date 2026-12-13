@@ -19,7 +19,7 @@
     <span class="badge model">MODEL radar-v2 (fitted)</span>
     <span class="badge">Snapshot <span id="asof">…</span></span>
     <span class="badge">DefiLlama sealed snapshot</span>
-    <a class="badge" href="#method">Method, fitted in the open</a>
+    <a class="badge focus-ring" href="#method" aria-label="Jump to methodology section">Method, fitted in the open</a>
   </div>
 </header>
 
@@ -34,25 +34,25 @@
 </section>
 
 <section class="controls" aria-label="Board controls">
-  <label class="search">Search <input id="q" type="search" placeholder="Name, category or chain ( / )" autocomplete="off"></label>
-  <label>Category <select id="fcat"></select></label>
-  <label>Chain <select id="fchain"></select></label>
-  <label>Verdict <select id="fverdict">
+  <label class="search">Search <input id="q" class="focus-ring" type="search" placeholder="Name, category or chain ( / )" aria-label="Search protocols by name, category, or chain" autocomplete="off"></label>
+  <label>Category <select id="fcat" class="focus-ring" aria-label="Filter by category"></select></label>
+  <label>Chain <select id="fchain" class="focus-ring" aria-label="Filter by chain"></select></label>
+  <label>Verdict <select id="fverdict" class="focus-ring" aria-label="Filter by verdict">
     <option value="">All verdicts</option><option>PURSUE</option><option>SELECTIVE</option><option>WATCH</option>
   </select></label>
-  <label>Sort <select id="sort">
+  <label>Sort <select id="sort" class="focus-ring" aria-label="Sort protocols">
     <option value="implied">Implied value</option>
     <option value="odds">Launch odds</option>
     <option value="tvl">TVL</option>
     <option value="multiple">Multiple</option>
     <option value="rank">Rank</option>
   </select></label>
-  <button id="overdue" type="button" aria-pressed="false">Most overdue</button>
-  <span class="count" id="count"></span>
+  <button id="overdue" class="focus-ring" type="button" aria-pressed="false" aria-label="Sort by highest launch odds">Most overdue</button>
+  <span class="count" id="count" aria-live="polite"></span>
 </section>
 
 <main class="board-wrap">
-  <table class="board" id="board">
+  <table class="board" id="board" aria-label="Pre-token protocols ranked by implied launch value">
     <thead><tr>
       <th class="num" data-sort="rank"><button type="button" class="th-sort" data-sort="rank">Rank</button></th><th>Protocol</th><th>Category</th>
       <th class="num" data-sort="tvl"><button type="button" class="th-sort" data-sort="tvl">TVL</button></th>
@@ -66,13 +66,13 @@
 </main>
 
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
-  <button class="close" id="drawer-close" type="button" aria-label="Close detail">&times;</button>
+  <button class="close focus-ring" id="drawer-close" type="button" aria-label="Close detail">&times;</button>
   <div id="drawer-body"></div>
 </aside>
 <div class="scrim" id="scrim" hidden></div>
 
 <section class="method" id="method" aria-label="Method">
-  <button class="back-board" id="back-board" type="button">&larr; Back to board</button>
+  <button class="back-board focus-ring" id="back-board" type="button" aria-label="Return to protocol board">&larr; Back to board</button>
   <h2>Method, fitted in the open</h2>
   <div id="method-body"></div>
 </section>

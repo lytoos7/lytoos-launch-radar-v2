@@ -1,11 +1,11 @@
 // Lytoos Launch Radar v2 hand-in program.
 //
-// Reads the sealed DefiLlama snapshot, fits the model in lib/model.ts,
-// and writes board.json, data.js, dashboard/, screenshots/ and finally
-// dossier.json into the output directory. Deterministic: same snapshot
-// in, same bytes out.
+// Reads the sealed DefiLlama snapshot (--input or /input/snapshot.json),
+// fits the model in lib/model.ts, and writes board.json, data.js,
+// dashboard/, screenshots/ and finally dossier.json into MAKEFUN_OUTPUT_DIR
+// (or /output). Deterministic: same snapshot in, same bytes out.
 
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier } from './vendor/makefun-board.ts';
@@ -28,8 +28,15 @@ const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const snapshot = JSON.parse(readFileSync(inputPath, 'utf8')) as Snapshot;
 const { rows, meta } = buildRadar(snapshot);
 
-if (!existsSync(join(here, 'screenshots'))) {
+const screenshotsDir = join(here, 'screenshots');
+if (!existsSync(screenshotsDir)) {
   throw new Error('screenshots/ is missing: the hand-in needs its dashboard screenshots');
+}
+const screenshotCount = readdirSync(screenshotsDir, { withFileTypes: true }).filter(
+  (entry) => entry.isFile() && !entry.name.startsWith('.') && /\.(png|jpe?g)$/i.test(entry.name),
+).length;
+if (screenshotCount < 3) {
+  throw new Error(`screenshots/ holds ${screenshotCount} image(s); at least 3 are required`);
 }
 mkdirSync(outputDir, { recursive: true });
 // A reused output directory must not keep stale files from an older run.

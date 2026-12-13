@@ -101,7 +101,12 @@ function renderBoard() {
     </tr>`).join('');
   for (const tr of $('rows').querySelectorAll('tr')) {
     tr.addEventListener('click', () => openDrawer(tr.dataset.slug));
-    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') openDrawer(tr.dataset.slug); });
+    tr.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openDrawer(tr.dataset.slug);
+      }
+    });
   }
 }
 
@@ -251,9 +256,15 @@ document.addEventListener('keydown', (e) => {
     }
   }
   const tag = document.activeElement?.tagName;
-  if (e.key === '/' && tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA') {
+  if (
+    e.key === '/' &&
+    !e.ctrlKey && !e.metaKey && !e.altKey &&
+    tag !== 'INPUT' && tag !== 'SELECT' && tag !== 'TEXTAREA'
+  ) {
     e.preventDefault();
+    closeDrawer();
     $('q').focus();
+    $('q').select();
   }
 });
 
